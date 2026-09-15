@@ -8,3 +8,6 @@ AGENTS.md
 .idea/
 tests/
 backend/tests/
+UML/
+*.md
+!README.md
