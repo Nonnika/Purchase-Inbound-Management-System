@@ -4,6 +4,12 @@ import type { AffectedResult } from '@/types/user'
 import type { CreatedResult } from '@/types/department'
 import type { Item, ItemInput, ItemUpdate } from '@/types/item'
 
+/** GET /items/selectByWarehouse 响应：该仓库物品 + 全库物品总数。 */
+export interface WarehouseItemsResult {
+  list: Item[]
+  all_total: number
+}
+
 /**
  * Item API — wraps the endpoints exposed by the Go/Gin backend
  * (see backend/internal/controller/itemController.go RegisterAuthRouter).
@@ -12,6 +18,7 @@ import type { Item, ItemInput, ItemUpdate } from '@/types/item'
  *
  *   POST   /api/items/selectAll  (body {page, page_size} -> {list, total})
  *   GET    /api/items/selectById?id=   -> Item   (400 id / 404)
+ *   GET    /api/items/selectByWarehouse?id= -> { list, all_total } (任意登录角色)
  *   POST   /api/items/create  (purchaser/admin) -> { id }       (JSON: ItemInput)
  *   POST   /api/items/update?id=  (manager)     -> { affected } (JSON: ItemUpdate, partial)
  *   DELETE /api/items/delete?id= (manager)      -> { affected }
@@ -35,6 +42,13 @@ export const itemsApi = {
 
   selectById(id: number): Promise<Item> {
     return apiClient.get<Item>('/items/selectById', { params: { id } }).then((res) => res.data)
+  },
+
+  /** 按仓库过滤物品（服务端过滤，避免仓库详情页拉取全量 items）。 */
+  selectByWarehouse(warehouseId: number): Promise<WarehouseItemsResult> {
+    return apiClient
+      .get<WarehouseItemsResult>('/items/selectByWarehouse', { params: { id: warehouseId } })
+      .then((res) => res.data)
   },
 
   create(payload: ItemInput): Promise<CreatedResult> {

@@ -1,23 +1,21 @@
 import type { ReactNode } from 'react'
-import type { Item } from '@/types/item'
-import { lowInventoryTop } from './aggregate'
+import type { DashboardLowInventoryItem } from '@/types/overview'
 import shared from './shared.module.css'
 import styles from './LowInventoryRank.module.css'
 
 interface LowInventoryRankProps {
-  items: Item[] | null
+  rows: DashboardLowInventoryItem[] | null
 }
 
 /**
- * 库存预警排行 Top5：筛 item_inventory ≤ warning_level，按缺口降序。
- * items=null 表示加载中/失败；空数组经聚合后为空列表。
+ * 库存预警排行 Top5：后端 `/overview/dashboard` 已按缺口降序返回 Top N。
+ * rows=null 表示加载中/失败；空数组显示暂无预警。
  */
-export function LowInventoryRank({ items }: LowInventoryRankProps) {
+export function LowInventoryRank({ rows }: LowInventoryRankProps) {
   let body: ReactNode
-  if (items === null) {
+  if (rows === null) {
     body = <p className={shared.muted}>正在加载库存预警…</p>
   } else {
-    const rows = lowInventoryTop(items, 5)
     body =
       rows.length === 0 ? (
         <p className={shared.muted}>暂无库存预警。</p>
@@ -32,14 +30,14 @@ export function LowInventoryRank({ items }: LowInventoryRankProps) {
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ item, gap }) => (
-              <tr key={item.id}>
-                <td className={styles.name} title={item.name}>
-                  {item.name}
+            {rows.map((row) => (
+              <tr key={row.id}>
+                <td className={styles.name} title={row.name}>
+                  {row.name}
                 </td>
-                <td className={styles.num}>{item.item_inventory ?? '—'}</td>
-                <td className={styles.num}>{item.warning_level ?? '—'}</td>
-                <td className={`${styles.num} ${styles.gap}`}>{gap}</td>
+                <td className={styles.num}>{row.item_inventory}</td>
+                <td className={styles.num}>{row.warning_level}</td>
+                <td className={`${styles.num} ${styles.gap}`}>{row.gap}</td>
               </tr>
             ))}
           </tbody>

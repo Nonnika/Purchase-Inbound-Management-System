@@ -266,19 +266,13 @@ func (i *ItemController) CalSum(ctx *gin.Context) {
 		})
 		return
 	}
-	items, err := i.dao.SelectPricesAndInventory(int64(id))
+	sum, err := i.dao.SumCargoValue(int64(id))
 	if err != nil {
 		log.Println("Error from CalSum : ", err.Error())
 		ctx.JSON(http.StatusBadRequest, gin.H{
 			"error": "server internal error",
 		})
 		return
-	}
-	var sum float64 = 0
-	for _, val := range items {
-		if val.Price != nil && val.ItemInventory != nil {
-			sum += *val.Price * float64(*val.ItemInventory)
-		}
 	}
 	ctx.JSON(
 		http.StatusOK, gin.H{
@@ -288,12 +282,44 @@ func (i *ItemController) CalSum(ctx *gin.Context) {
 	return
 }
 
+// SelectByWarehouse 按仓库返回物品列表与全库总数，避免详情页拉取全量物品。
+func (i *ItemController) SelectByWarehouse(ctx *gin.Context) {
+	id, err := strconv.ParseInt(ctx.Query("id"), 10, 64)
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{
+			"error": "bad number",
+		})
+		return
+	}
+	items, err := i.dao.SelectByWarehouseId(id)
+	if err != nil {
+		log.Println(err)
+		ctx.JSON(http.StatusInternalServerError, gin.H{
+			"error": err.Error(),
+		})
+		return
+	}
+	allTotal, err := i.dao.CountAll()
+	if err != nil {
+		log.Println(err)
+		ctx.JSON(http.StatusInternalServerError, gin.H{
+			"error": err.Error(),
+		})
+		return
+	}
+	ctx.JSON(http.StatusOK, gin.H{
+		"list":      items,
+		"all_total": allTotal,
+	})
+}
+
 func (i *ItemController) RegisterAuthRouter(r *gin.RouterGroup) {
 	purchaser := middleware.Role(model.RoleAdmin, model.RolePurchaser)
 	manager := middleware.Role(model.RoleAdmin, model.RoleWarehouse)
 
 	r.POST("/items/selectAll", i.SelectAll)
 	r.GET("/items/selectById", i.SelectById)
+	r.GET("/items/selectByWarehouse", i.SelectByWarehouse)
 	r.POST("/items/create", purchaser, i.Create)
 	r.POST("/items/update", manager, i.Update)
 	r.DELETE("/items/delete", manager, i.Delete)

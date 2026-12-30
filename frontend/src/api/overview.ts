@@ -2,6 +2,7 @@ import { apiClient } from './client'
 import type {
   CargoByWarehouse,
   OrderTrend,
+  OverviewDashboard,
   OverviewSummary,
 } from '@/types/overview'
 
@@ -11,9 +12,10 @@ import type {
  *   GET /api/overview/summary            -> OverviewSummary       (any auth role)
  *   GET /api/overview/orderTrend?days=   -> OrderTrend            (any auth role)
  *   GET /api/overview/cargoByWarehouse   -> CargoByWarehouse      (any auth role)
+ *   GET /api/overview/dashboard?days=&limit= -> OverviewDashboard (首页一次聚合)
  *
- * All three live in the auth group (overviewController.go RegisterAuthRouter),
- * so any authenticated role may call them; no specific role is enforced.
+ * All four live in the auth group (overviewController.go RegisterAuthRouter),
+ * so any viewer role may call them; no other role is enforced.
  * Reject with an `ApiError` (see src/api/errors.ts) on failure.
  */
 export const overviewApi = {
@@ -35,6 +37,16 @@ export const overviewApi = {
   cargoByWarehouse(): Promise<CargoByWarehouse> {
     return apiClient
       .get<CargoByWarehouse>('/overview/cargoByWarehouse')
+      .then((res) => res.data)
+  },
+
+  /**
+   * 首页仪表盘聚合：summary + 趋势 + 货值分布 + 双 Top 榜单 + 角色列表。
+   * 一次请求替代原先 7 个请求与全量 items/warehouses 拉取。
+   */
+  dashboard(days = 14, limit = 5): Promise<OverviewDashboard> {
+    return apiClient
+      .get<OverviewDashboard>('/overview/dashboard', { params: { days, limit } })
       .then((res) => res.data)
   },
 }

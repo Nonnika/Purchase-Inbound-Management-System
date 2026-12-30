@@ -1,11 +1,10 @@
 import type { ReactNode } from 'react'
-import type { Item } from '@/types/item'
-import { topValueItems } from './aggregate'
+import type { DashboardTopValueItem } from '@/types/overview'
 import shared from './shared.module.css'
 import styles from './TopValueItems.module.css'
 
 interface TopValueItemsProps {
-  items: Item[] | null
+  rows: DashboardTopValueItem[] | null
 }
 
 /** ¥ 紧凑格式。 */
@@ -17,15 +16,14 @@ function fmt(value: number): string {
 }
 
 /**
- * 高货值物品 Top5：按 price×item_inventory 降序（null price 跳过）。
- * items=null 表示加载中/失败。
+ * 高货值物品 Top5：后端 `/overview/dashboard` 已按 price×item_inventory 降序返回 Top N。
+ * rows=null 表示加载中/失败。
  */
-export function TopValueItems({ items }: TopValueItemsProps) {
+export function TopValueItems({ rows }: TopValueItemsProps) {
   let body: ReactNode
-  if (items === null) {
+  if (rows === null) {
     body = <p className={shared.muted}>正在加载高货值物品…</p>
   } else {
-    const rows = topValueItems(items, 5)
     body =
       rows.length === 0 ? (
         <p className={shared.muted}>暂无物品数据。</p>
@@ -40,14 +38,14 @@ export function TopValueItems({ items }: TopValueItemsProps) {
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ item, value }) => (
-              <tr key={item.id}>
-                <td className={styles.name} title={item.name}>
-                  {item.name}
+            {rows.map((row) => (
+              <tr key={row.id}>
+                <td className={styles.name} title={row.name}>
+                  {row.name}
                 </td>
-                <td className={styles.num}>{item.price != null ? fmt(item.price) : '—'}</td>
-                <td className={styles.num}>{item.item_inventory ?? '—'}</td>
-                <td className={`${styles.num} ${styles.value}`}>{fmt(value)}</td>
+                <td className={styles.num}>{fmt(row.price)}</td>
+                <td className={styles.num}>{row.item_inventory ?? '—'}</td>
+                <td className={`${styles.num} ${styles.value}`}>{fmt(row.value)}</td>
               </tr>
             ))}
           </tbody>

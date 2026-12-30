@@ -44,6 +44,7 @@ func main() {
 	userDao := &dao.UserDao{DB: client.DB}
 
 	r := gin.Default()
+	r.Use(middleware.Gzip())
 	api := r.Group("/api")
 	auth := api.Group("")
 	auth.Use(middleware.Auth(jwtMgr, func(userID int64) (*middleware.AuthUser, error) {

@@ -1,18 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { overviewApi } from '@/api/overview'
-import { itemsApi } from '@/api/items'
-import { warehousesApi } from '@/api/warehouses'
-import { rolesApi } from '@/api/roles'
-import { fetchAll } from '@/api/pagination'
 import { toApiError, type ApiError } from '@/api/errors'
 import { getCurrentUser } from '@/api/auth'
 import type {
   CargoByWarehouse as CargoByWarehouseData,
+  DashboardLowInventoryItem,
+  DashboardTopValueItem,
   OrderTrend,
   OverviewSummary,
 } from '@/types/overview'
-import type { Item } from '@/types/item'
-import type { Warehouse } from '@/types/warehouse'
 import { ROLE_ID, type Role } from '@/types/role'
 import { Button } from '@/components/ui/Button/Button'
 import { Tag } from '@/components/ui/Tag/Tag'
@@ -24,14 +20,16 @@ import { LowInventoryRank } from './LowInventoryRank'
 import { OrderStatusPanel } from './OrderStatusPanel'
 import { TopValueItems } from './TopValueItems'
 import { ShortcutGrid } from './ShortcutGrid'
-import { cargoByWarehouseFallback } from './aggregate'
 import styles from './HomePage.module.css'
 
 type LoadState = 'loading' | 'error' | 'ready'
 
 /**
- * HomePage —— 运营仪表盘容器。拉取 summary（致命）+ 5 个非致命并发数据，
- * 分发给各分析子模块。非致命失败由各模块自行占位，不阻断其余渲染。
+ * HomePage —— 运营仪表盘容器。
+ *
+ * 后端 `/overview/dashboard` 一次请求返回首页全部数据（summary + 趋势 +
+ * 货值分布 + 双 Top 榜单 + 角色），替代原先 7 个并发请求与全量 items /
+ * warehouses 拉取；传输量与物品数量无关。
  */
 export function HomePage() {
   const user = getCurrentUser()
@@ -41,14 +39,10 @@ export function HomePage() {
 
   const [summary, setSummary] = useState<OverviewSummary | null>(null)
   const [roles, setRoles] = useState<Role[]>([])
-  const [cargoValue, setCargoValue] = useState<number | null>(null)
-  // 三态：null=加载中，undefined=失败，对象=成功
-  const [trend, setTrend] = useState<OrderTrend | null | undefined>(null)
-  const [trendError, setTrendError] = useState<unknown>(null)
-  const [cargoByWh, setCargoByWh] = useState<CargoByWarehouseData | null | undefined>(null)
-  const [cargoByWhError, setCargoByWhError] = useState<unknown>(null)
-  const [items, setItems] = useState<Item[] | null>(null)
-  const [warehouses, setWarehouses] = useState<Warehouse[]>([])
+  const [trend, setTrend] = useState<OrderTrend | null>(null)
+  const [cargoByWh, setCargoByWh] = useState<CargoByWarehouseData | null>(null)
+  const [lowInventoryTop, setLowInventoryTop] = useState<DashboardLowInventoryItem[] | null>(null)
+  const [topValueItems, setTopValueItems] = useState<DashboardTopValueItem[] | null>(null)
   const [state, setState] = useState<LoadState>('loading')
   const [error, setError] = useState<ApiError | null>(null)
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null)
@@ -56,52 +50,25 @@ export function HomePage() {
   const load = useCallback(async () => {
     setState('loading')
     setError(null)
-    // 非致命子模块先置为加载中（null），错误位清零。
-    setTrend(null)
-    setTrendError(null)
-    setCargoByWh(null)
-    setCargoByWhError(null)
-    setItems(null)
     if (!canViewOverview) {
       setSummary(null)
       setRoles([])
-      setCargoValue(null)
-      setTrend(undefined)
-      setCargoByWh(undefined)
-      setItems(null)
-      setWarehouses([])
+      setTrend(null)
+      setCargoByWh(null)
+      setLowInventoryTop(null)
+      setTopValueItems(null)
       setUpdatedAt(new Date())
       setState('ready')
       return
     }
     try {
-      // summary 致命：决定整页能否渲染。其余并发 .catch 降级。
-      const [s, rs, cv, tr, cw, its, whs] = await Promise.all([
-        overviewApi.summary(),
-        fetchAll(rolesApi.selectAll).catch(() => [] as Role[]),
-        itemsApi.calSum(0).catch(() => null),
-        overviewApi
-          .orderTrend(14)
-          .catch((e: unknown) => {
-            setTrendError(e)
-            return undefined
-          }),
-        overviewApi
-          .cargoByWarehouse()
-          .catch((e: unknown) => {
-            setCargoByWhError(e)
-            return undefined
-          }),
-        fetchAll(itemsApi.selectAll).catch(() => null),
-        fetchAll(warehousesApi.selectAll).catch(() => [] as Warehouse[]),
-      ])
-      setSummary(s)
-      setRoles(rs)
-      setCargoValue(cv)
-      setTrend(tr)
-      setCargoByWh(cw)
-      setItems(its)
-      setWarehouses(whs)
+      const dash = await overviewApi.dashboard(14, 5)
+      setSummary(dash.summary)
+      setRoles(dash.roles)
+      setTrend(dash.orderTrend)
+      setCargoByWh(dash.cargoByWarehouse)
+      setLowInventoryTop(dash.lowInventoryTop)
+      setTopValueItems(dash.topValueItems)
       setUpdatedAt(new Date())
       setState('ready')
     } catch (err) {
@@ -119,17 +86,6 @@ export function HomePage() {
     roles.forEach((r) => m.set(r.id, r.name))
     return m
   }, [roles])
-
-  // 仓库货值兜底：端点失败(undefined)时用全量 items + warehouses 本地聚合。
-  // - 端点成功(对象或空分布) → 直接用
-  // - null → 仍在加载中
-  // - undefined 且 items 已就绪 → 本地兜底
-  // - undefined 且 items 也失败 → 仍 undefined(模块显示错误占位)
-  const cargoByWhResolved: CargoByWarehouseData | null | undefined = useMemo(() => {
-    if (cargoByWh !== undefined) return cargoByWh
-    if (items === null) return undefined // items 未就绪或失败 → 模块走错误占位
-    return cargoByWarehouseFallback(items, warehouses)
-  }, [cargoByWh, items, warehouses])
 
   const greeting = user ? `欢迎回来，${user.real_name || user.username}` : '欢迎回来'
 
@@ -179,23 +135,23 @@ export function HomePage() {
         ) : summary ? (
           <>
             <KpiStrip
-              cargoValue={cargoValue}
+              cargoValue={summary.cargo_total}
               itemTotal={summary.item_total}
               pendingAudit={summary.pending_audit}
               purchaseRequesting={summary.purchase_requesting}
               outboundRequesting={summary.outbound_requesting}
             />
 
-            <OrderTrendChart trend={trend} error={trendError} />
+            <OrderTrendChart trend={trend} error={null} />
 
             <div className={styles.duo}>
-              <CargoByWarehouse data={cargoByWhResolved} error={cargoByWhError} />
-              <LowInventoryRank items={items} />
+              <CargoByWarehouse data={cargoByWh} error={null} />
+              <LowInventoryRank rows={lowInventoryTop} />
             </div>
 
             <div className={styles.duo}>
               <OrderStatusPanel summary={summary} />
-              <TopValueItems items={items} />
+              <TopValueItems rows={topValueItems} />
             </div>
 
             <ShortcutGrid roleId={roleId} />

@@ -1,6 +1,8 @@
+import type { Role } from '@/types/role'
+
 /**
  * Mirrors backend `dao.OverviewSummary` (overviewDao.go) returned by
- * `GET /api/overview/summary`. Every field is an int64 count.
+ * `GET /api/overview/summary`. Every field is an int64 count except cargo_total.
  *
  * Order status counts follow dao.OrderStep* (see ORDER_STEP in types/order.ts):
  *   pending_audit        = PURCHASE_REQUESTED + OUTBOUND_REQUESTED
@@ -25,6 +27,8 @@ export interface OverviewSummary {
   audit_rejected: number
   warehouse_received: number
   warehouse_shipped: number
+  /** 与 CalSum?id=0 同口径：Σ price × item_inventory（含冻结库存）。 */
+  cargo_total: number
 }
 
 /**
@@ -55,4 +59,36 @@ export interface CargoByWarehouseItem {
 export interface CargoByWarehouse {
   warehouses: CargoByWarehouseItem[]
   total: number
+}
+
+/** 首页库存预警 Top 项（`GET /api/overview/dashboard` 聚合返回）。 */
+export interface DashboardLowInventoryItem {
+  id: number
+  name: string
+  item_inventory: number
+  warning_level: number
+  gap: number
+}
+
+/** 首页高货值物品 Top 项（`GET /api/overview/dashboard` 聚合返回）。 */
+export interface DashboardTopValueItem {
+  id: number
+  name: string
+  price: number
+  item_inventory: number | null
+  value: number
+}
+
+/**
+ * `GET /api/overview/dashboard?days=&limit=` — 首页仪表盘一次请求聚合。
+ * 把原先首页的 7 个请求（summary / roles / CalSum / trend / cargo / 全量 items / 全量 warehouses）
+ * 合并为 1 个请求，不随物品/仓库数量增长传输量。
+ */
+export interface OverviewDashboard {
+  summary: OverviewSummary
+  orderTrend: OrderTrend
+  cargoByWarehouse: CargoByWarehouse
+  lowInventoryTop: DashboardLowInventoryItem[]
+  topValueItems: DashboardTopValueItem[]
+  roles: Role[]
 }

@@ -1,24 +1,63 @@
+import { lazy } from 'react'
 import { Navigate, createBrowserRouter, useLocation } from 'react-router-dom'
 import { AppLayout } from '@/components/layout/AppLayout'
-import { HomePage } from '@/pages/home/HomePage'
-import { UsersPage } from '@/pages/users/UsersPage'
-import { UserDetailPage } from '@/pages/users/UserDetailPage'
-import { RolesPage } from '@/pages/roles/RolesPage'
-import { DepartmentsPage } from '@/pages/departments/DepartmentsPage'
-import { DepartmentDetailPage } from '@/pages/departments/DepartmentDetailPage'
-import { OrdersPage } from '@/pages/orders/OrdersPage'
-import { ItemsPage } from '@/pages/items/ItemsPage'
-import { ItemDetailPage } from '@/pages/items/ItemDetailPage'
-import { WarehousesPage } from '@/pages/warehouses/WarehousesPage'
-import { WarehouseDetailPage } from '@/pages/warehouses/WarehouseDetailPage'
-import { CategoriesPage } from '@/pages/categories/CategoriesPage'
-import { CategoryDetailPage } from '@/pages/categories/CategoryDetailPage'
-import { ProfilePage } from '@/pages/profile/ProfilePage'
 import { LoginPage } from '@/pages/login/LoginPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
-import { AboutPage } from '@/pages/about/AboutPage'
 import { isLoggedIn } from '@/api/auth'
 import type { ReactNode } from 'react'
+
+// Route-level code splitting: keep /login (and the layout shell) eager, and
+// load each authenticated page on demand. This trims the initial JS bundle
+// for every page except the one the user opens first.
+const HomePage = lazy(() => import('@/pages/home/HomePage').then((m) => ({ default: m.HomePage })))
+const UsersPage = lazy(() =>
+  import('@/pages/users/UsersPage').then((m) => ({ default: m.UsersPage })),
+)
+const UserDetailPage = lazy(() =>
+  import('@/pages/users/UserDetailPage').then((m) => ({ default: m.UserDetailPage })),
+)
+const RolesPage = lazy(() =>
+  import('@/pages/roles/RolesPage').then((m) => ({ default: m.RolesPage })),
+)
+const DepartmentsPage = lazy(() =>
+  import('@/pages/departments/DepartmentsPage').then((m) => ({ default: m.DepartmentsPage })),
+)
+const DepartmentDetailPage = lazy(() =>
+  import('@/pages/departments/DepartmentDetailPage').then((m) => ({
+    default: m.DepartmentDetailPage,
+  })),
+)
+const OrdersPage = lazy(() =>
+  import('@/pages/orders/OrdersPage').then((m) => ({ default: m.OrdersPage })),
+)
+const ItemsPage = lazy(() =>
+  import('@/pages/items/ItemsPage').then((m) => ({ default: m.ItemsPage })),
+)
+const ItemDetailPage = lazy(() =>
+  import('@/pages/items/ItemDetailPage').then((m) => ({ default: m.ItemDetailPage })),
+)
+const WarehousesPage = lazy(() =>
+  import('@/pages/warehouses/WarehousesPage').then((m) => ({ default: m.WarehousesPage })),
+)
+const WarehouseDetailPage = lazy(() =>
+  import('@/pages/warehouses/WarehouseDetailPage').then((m) => ({
+    default: m.WarehouseDetailPage,
+  })),
+)
+const CategoriesPage = lazy(() =>
+  import('@/pages/categories/CategoriesPage').then((m) => ({ default: m.CategoriesPage })),
+)
+const CategoryDetailPage = lazy(() =>
+  import('@/pages/categories/CategoryDetailPage').then((m) => ({
+    default: m.CategoryDetailPage,
+  })),
+)
+const ProfilePage = lazy(() =>
+  import('@/pages/profile/ProfilePage').then((m) => ({ default: m.ProfilePage })),
+)
+const AboutPage = lazy(() =>
+  import('@/pages/about/AboutPage').then((m) => ({ default: m.AboutPage })),
+)
 
 /** Route guard: redirects to /login (with a `from` param) when no session. */
 function RequireAuth({ children }: { children: ReactNode }) {

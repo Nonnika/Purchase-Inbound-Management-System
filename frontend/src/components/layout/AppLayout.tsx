@@ -1,3 +1,4 @@
+import { Suspense } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { getCurrentUser, logout } from '@/api/auth'
 import { ROLE_ID } from '@/types/role'
@@ -93,7 +94,9 @@ export function AppLayout() {
       </header>
 
       <main className={styles.main}>
-        <Outlet />
+        <Suspense fallback={<p className={styles.loading}>正在加载页面…</p>}>
+          <Outlet />
+        </Suspense>
       </main>
 
       <footer className={styles.footer}>

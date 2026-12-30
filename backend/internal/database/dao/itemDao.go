@@ -37,6 +37,46 @@ func (i *ItemDao) SelectPricesAndInventory(warehouseId int64) ([]model.Item, err
 	return items, nil
 }
 
+// SelectByWarehouseId 返回指定仓库的物品（服务端过滤，避免前端拉全表）。
+func (i *ItemDao) SelectByWarehouseId(warehouseId int64) ([]model.Item, error) {
+	items := make([]model.Item, 0)
+	err := i.DB.Select(&items, `
+		select id,name,category_id,price,item_inventory,frozen_inventory,warehouse_id,warning_level,created_at,updated_at
+		from items
+		where warehouse_id = ?
+		order by id desc
+	`, warehouseId)
+	return items, err
+}
+
+// CountAll 返回全部仓库物品总数（用于仓库详情页的品类占比统计）。
+func (i *ItemDao) CountAll() (int64, error) {
+	var total int64
+	err := i.DB.Get(&total, "select count(*) from items")
+	return total, err
+}
+
+// SumCargoValue 在数据库内聚合货值 Σ price × item_inventory（含冻结库存，null 跳过）。
+// warehouseId == 0 表示全部仓库（含未分配仓库的物品）。
+func (i *ItemDao) SumCargoValue(warehouseId int64) (float64, error) {
+	var sum float64
+	const query = `
+		select coalesce(sum(
+			case
+				when price is not null and item_inventory is not null then price * item_inventory
+				else 0
+			end
+		), 0)
+		from items
+	`
+	if warehouseId == 0 {
+		err := i.DB.Get(&sum, query)
+		return sum, err
+	}
+	err := i.DB.Get(&sum, query+" where warehouse_id = ?", warehouseId)
+	return sum, err
+}
+
 func (i *ItemDao) SelectPage(page, pageSize int64) ([]model.Item, int64, error) {
 	items := make([]model.Item, 0)
 	err := i.DB.Select(&items, `

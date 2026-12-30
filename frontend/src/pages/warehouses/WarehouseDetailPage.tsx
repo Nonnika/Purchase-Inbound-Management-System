@@ -21,11 +21,10 @@ type LoadState = 'loading' | 'error' | 'empty' | 'ready'
  * warehouse's stored items plus aggregate inventory stats. Reached from the
  * WarehousesPage row "详情" button.
  *
- * The backend has no per-warehouse items endpoint, so items are fetched via
- * /items/selectAll (open to any authenticated role) and filtered client-side
- * by warehouse_id. Available stock = item_inventory - frozen_inventory
- * (frozen is held by audit-approved outbound orders — same definition as
- * ItemsPage).
+ * The backend exposes GET /items/selectByWarehouse?id= so items are filtered
+ * server-side; no full-table item fetch. Available stock = item_inventory -
+ * frozen_inventory (frozen is held by audit-approved outbound orders — same
+ * definition as ItemsPage).
  *
  * Cargo value comes from the server-authoritative `GET /items/CalSum?id=`
  * (Σ price × item_inventory, includes frozen) shown as the headline 在库总货值;
@@ -58,25 +57,26 @@ export function WarehouseDetailPage() {
     setError(null)
     try {
       // Warehouse via selectAll + match (no admin-gated selectById needed);
-      // items + categories via their open reads. CalSum is the server-side
-      // cargo value for this warehouse (non-fatal — falls back to client Σ).
-      const [allWarehouses, allItems, allCats, sum] = await Promise.all([
+      // items via server-side warehouse filter; categories via their open reads.
+      // CalSum is the server-side cargo value for this warehouse (non-fatal —
+      // falls back to client Σ).
+      const [allWarehouses, warehouseItems, allCats, sum] = await Promise.all([
         fetchAll(warehousesApi.selectAll),
-        fetchAll(itemsApi.selectAll),
+        itemsApi.selectByWarehouse(warehouseId),
         fetchAll(itemCategoriesApi.selectAll).catch(() => [] as ItemCategory[]),
         itemsApi.calSum(warehouseId).catch(() => null),
       ])
       const wh = allWarehouses.find((w) => w.id === warehouseId) ?? null
       setWarehouse(wh)
       setCategories(allCats)
-      setAllItemCount(allItems.length)
+      setAllItemCount(warehouseItems.all_total)
       setCargoValue(sum)
       if (!wh) {
         setError(new ApiError({ code: 'NOT_FOUND', status: 404, reason: '资源不存在', detail: '仓库不存在' }))
         setState('error')
         return
       }
-      const owned = allItems.filter((it) => it.warehouse_id === warehouseId)
+      const owned = warehouseItems.list
       setItems(owned)
       setState(owned.length === 0 ? 'empty' : 'ready')
     } catch (err) {
